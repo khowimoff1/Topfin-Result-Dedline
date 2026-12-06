@@ -30,6 +30,10 @@ Jamoa (4 xodim) uchun vazifalar va deadline'lar shabloni.
   - admin bajarilgan vazifaning natijasini **izoh bilan** qo'lda belgilashi mumkin (Hisobot → Vazifalar → **✏️ Natija**):
     masalan, uzrli sabab bilan kechikkan vazifani **«o'z vaqtida»** deb hisoblash yoki aksincha.
     Izoh hisobotda va CSV'da ko'rinadi, xodimga Telegram orqali xabar boradi
+- **↩️ Qayta ishlashga qaytarish** — bajarilgan vazifada keyin xato topilsa (kartochkadagi ✓ ni bosish,
+  vazifa oynasi yoki Hisobot → Vazifalar → **↩️ Qaytarish**): sabab yoziladi, **eski deadline saqlanadi**
+  yoki **yangisi belgilanadi**. Eski yopilgan sana va deadline «Qaytarishlar tarixi»da qoladi,
+  xodimga Telegram orqali sabab bilan xabar boradi
 - Har bir xodim uchun alohida ustun, bajarilish foizi
 - Deadline'gacha qolgan kun: **qizil** (kechikkan), **to'q sariq** (bugun), **sariq** (1–3 kun), **ko'k** (bir hafta ichida), **yashil**
 - Statistika: faol, muddati o'tgan, 3 kun ichida, bajarilgan

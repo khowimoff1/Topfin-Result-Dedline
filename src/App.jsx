@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "./api.js";
 import TaskCard from "./components/TaskCard.jsx";
 import TaskModal from "./components/TaskModal.jsx";
+import ReturnModal from "./components/ReturnModal.jsx";
 import MembersModal from "./components/MembersModal.jsx";
 import ListView from "./components/ListView.jsx";
 import LoginPage from "./components/LoginPage.jsx";
@@ -30,6 +31,7 @@ export default function App() {
   const [filter, setFilter] = useState("active");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null); // {task?, assigneeId?}
+  const [returning, setReturning] = useState(null); // qayta ishlashga qaytarilayotgan bajarilgan vazifa
   const [membersOpen, setMembersOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [telegramOpen, setTelegramOpen] = useState(false);
@@ -111,10 +113,19 @@ export default function App() {
   const saveTask = (form) =>
     form.id ? run(() => api.updateTask(form.id, form), "Saqlandi") : run(() => api.createTask(form), "Vazifa qo'shildi");
 
-  const toggleDone = (task) =>
-    run(() => api.updateTask(task.id, { status: task.status === "done" ? "doing" : "done" })).catch((err) =>
-      setToast(err.message)
-    );
+  // Bajarilgan vazifadan belgini olib tashlash = qayta ishlashga qaytarish (sabab va deadline so'raladi)
+  const toggleDone = (task) => {
+    if (task.status === "done") return setReturning(task);
+    run(() => api.updateTask(task.id, { status: "done" })).catch((err) => setToast(err.message));
+  };
+
+  const openReturn = (taskId) => {
+    const task = board?.tasks.find((t) => t.id === taskId);
+    if (task) {
+      setEditing(null);
+      setReturning(task);
+    }
+  };
 
   // Xodim botda "Bajarildi" bosgan vazifani tasdiqlash yoki qaytarish
   const reviewTask = (task, ok) =>
@@ -248,7 +259,7 @@ export default function App() {
       </nav>
 
       {page === "report" ? (
-        <ReportPage board={board} canEdit={canEdit} onToast={setToast} onBoardChange={setBoard} />
+        <ReportPage board={board} canEdit={canEdit} onToast={setToast} onBoardChange={setBoard} onReturn={openReturn} />
       ) : (
       <>
       {canEdit && stats.review > 0 && filter !== "review" && (
@@ -341,7 +352,16 @@ export default function App() {
           readOnly={!canEdit}
           onSave={saveTask}
           onDelete={removeTask}
+          onReturn={canEdit ? (task) => openReturn(task.id) : undefined}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {returning && canEdit && (
+        <ReturnModal
+          task={returning}
+          memberName={board.members.find((m) => m.id === returning.assigneeId)?.name ?? ""}
+          onSave={(change) => run(() => api.updateTask(returning.id, change), "Vazifa qayta ishlashga qaytarildi")}
+          onClose={() => setReturning(null)}
         />
       )}
       {telegramOpen && canEdit && <TelegramModal onClose={() => setTelegramOpen(false)} onToast={setToast} />}

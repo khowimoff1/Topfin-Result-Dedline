@@ -86,6 +86,8 @@ export function monthlyReport(board, monthKey, today) {
       autoResult: auto,
       overridden: Boolean(task.resultOverride),
       note: task.resultNote || "",
+      returns: task.returns?.length ?? 0,
+      lastReturnReason: task.returns?.at(-1)?.reason ?? "",
     });
   }
 

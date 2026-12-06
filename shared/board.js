@@ -112,6 +112,22 @@ function buildTask(input, board, base = {}) {
     resultSetAt = resultOverride ? (changed ? new Date().toISOString() : base.resultSetAt ?? new Date().toISOString()) : null;
   }
 
+  // Bajarilgan vazifa qayta ishlashga qaytarilsa — tarixga yoziladi (sabab, eski yopilgan sana va deadline)
+  let returns = Array.isArray(base.returns) ? base.returns : [];
+  if (base.status === "done" && status !== "done") {
+    returns = [
+      ...returns,
+      {
+        at: new Date().toISOString(),
+        reason: cleanText(input.returnReason, 500),
+        completedAt: base.completedAt ?? null,
+        deadlineBefore: base.deadline,
+        deadlineAfter: src.deadline,
+        resultOverride: base.resultOverride ?? null,
+      },
+    ].slice(-20);
+  }
+
   return {
     id: base.id ?? uid(),
     title,
@@ -126,6 +142,7 @@ function buildTask(input, board, base = {}) {
     resultOverride,
     resultNote,
     resultSetAt,
+    returns,
   };
 }
 

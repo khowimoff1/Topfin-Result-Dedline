@@ -417,3 +417,16 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .form .result-option small { font-size: 12px; font-weight: 400; }
 .form .result-option.active { border-color: var(--primary); background: #f5f5ff; }
 @media print { .print-hide { display: none !important; } }
+
+/* ---------- Qayta ishlashga qaytarish ---------- */
+.returned-note {
+  margin-top: 8px; font-size: 12px; color: #9a3412; background: var(--today-bg); border-radius: 8px; padding: 5px 8px;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.result-note.returned { color: #9a3412; font-style: normal; }
+.row-actions { display: inline-flex; gap: 6px; }
+.form .return-date { margin-top: 6px; max-width: 200px; }
+.return-history { font-size: 13px; }
+.return-history summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.return-list { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.return-list li span { display: block; }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "./Modal.jsx";
+import { ReturnHistory } from "./ReturnModal.jsx";
 import { toISODate } from "../../shared/board.js";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../utils.js";
 
@@ -16,8 +17,10 @@ function emptyTask(members, assigneeId) {
   };
 }
 
-export default function TaskModal({ task, members, defaultAssignee, readOnly, onSave, onDelete, onClose }) {
+export default function TaskModal({ task, members, defaultAssignee, readOnly, onSave, onDelete, onReturn, onClose }) {
   const isNew = !task?.id;
+  const wasDone = task?.status === "done";
+  const history = task?.returns ?? [];
   const [form, setForm] = useState(() => (isNew ? emptyTask(members, defaultAssignee) : { ...task }));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -27,6 +30,9 @@ export default function TaskModal({ task, members, defaultAssignee, readOnly, on
   async function submit(e) {
     e.preventDefault();
     if (!form.title.trim()) return setError("Vazifa nomini kiriting");
+    if (wasDone && form.status !== "done" && onReturn) {
+      return setError("Bajarilgan vazifani qaytarish uchun pastdagi «↩️ Qayta ishlashga qaytarish» tugmasini bosing — sabab va deadline so'raladi.");
+    }
     setSaving(true);
     setError("");
     try {
@@ -94,6 +100,13 @@ export default function TaskModal({ task, members, defaultAssignee, readOnly, on
 
         </fieldset>
 
+        {history.length > 0 && (
+          <details className="return-history">
+            <summary>↩️ Qayta ishlashga qaytarilgan: {history.length} marta</summary>
+            <ReturnHistory returns={history} />
+          </details>
+        )}
+
         {error && <p className="form-error">{error}</p>}
 
         {readOnly ? (
@@ -108,6 +121,11 @@ export default function TaskModal({ task, members, defaultAssignee, readOnly, on
           {!isNew && (
             <button type="button" className="btn btn-danger-ghost" onClick={() => onDelete(task)}>
               O'chirish
+            </button>
+          )}
+          {wasDone && onReturn && (
+            <button type="button" className="btn" onClick={() => onReturn(task)}>
+              ↩️ Qayta ishlashga qaytarish
             </button>
           )}
           <span className="spacer" />

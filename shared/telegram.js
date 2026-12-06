@@ -342,7 +342,22 @@ export async function notifyTaskChange(tg, storage, board, before, after) {
   } else if (before && !after) {
     tell(before.assigneeId, `🗑 Vazifa bekor qilindi:\n<b>${esc(before.title)}</b>`);
   } else if (before && after) {
-    if (before.doneRequestedAt && !after.doneRequestedAt && before.assigneeId === after.assigneeId) {
+    if (before.status === "done" && after.status !== "done" && before.assigneeId === after.assigneeId) {
+      // Admin bajarilgan vazifani qayta ishlashga qaytardi (xato topildi)
+      const last = after.returns?.at(-1);
+      const deadlineLine =
+        before.deadline !== after.deadline
+          ? `📅 Yangi deadline: <b>${fmtDate(after.deadline)}</b> (avval ${fmtDate(before.deadline)} edi)`
+          : `📅 Deadline o'zgarmadi: <b>${fmtDate(after.deadline)}</b>`;
+      const heading = [
+        `↩️ <b>${esc(nameOf(after.assigneeId))}, vazifa qayta ishlashga qaytarildi</b>`,
+        last?.reason && `❗ Sabab: <i>${esc(last.reason)}</i>`,
+        deadlineLine,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      tell(after.assigneeId, taskText(after, today, heading), taskButtons(after));
+    } else if (before.doneRequestedAt && !after.doneRequestedAt && before.assigneeId === after.assigneeId) {
       // Admin saytda tasdiqladi yoki qaytardi
       const ok = after.status === "done";
       tell(after.assigneeId, reviewResultText(after, ok, today), taskButtons(after));

@@ -21,7 +21,7 @@ const shortMonth = (key) => {
   return `${MONTH_NAMES[m - 1].slice(0, 3)} ${String(y).slice(2)}`;
 };
 
-export default function ReportPage({ board, canEdit, onToast, onBoardChange }) {
+export default function ReportPage({ board, canEdit, onToast, onBoardChange, onReturn }) {
   const [resultTask, setResultTask] = useState(null); // admin natijani o'zgartirayotgan vazifa
   const today = tashkentDate(new Date().toISOString());
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -402,13 +402,23 @@ export default function ReportPage({ board, canEdit, onToast, onBoardChange }) {
                             </span>
                           )}
                           {t.note && <span className="result-note">💬 {t.note}</span>}
+                          {t.returns > 0 && (
+                            <span className="result-note returned" title={t.lastReturnReason}>
+                              ↩️ {t.returns} marta qaytarilgan{t.lastReturnReason && `: ${t.lastReturnReason}`}
+                            </span>
+                          )}
                         </td>
                         {canEdit && (
                           <td className="nowrap print-hide">
                             {isDone && (
-                              <button className="btn btn-sm" onClick={() => setResultTask(t)} title="Natijani o'zgartirish (izoh bilan)">
-                                ✏️ Natija
-                              </button>
+                              <span className="row-actions">
+                                <button className="btn btn-sm" onClick={() => setResultTask(t)} title="Natijani o'zgartirish (izoh bilan)">
+                                  ✏️ Natija
+                                </button>
+                                <button className="btn btn-sm" onClick={() => onReturn(t.id)} title="Xato topilgan bo'lsa — qayta ishlashga qaytarish">
+                                  ↩️ Qaytarish
+                                </button>
+                              </span>
                             )}
                           </td>
                         )}
