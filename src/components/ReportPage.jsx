@@ -1,8 +1,8 @@
 // "📊 Hisobot" bo'limi — oylik svod: kim necha foizga yopdi, so'nggi 6 oy dinamikasi, vazifalar ro'yxati.
 import { useMemo, useState } from "react";
 import * as api from "../api.js";
-import { monthLabel, monthlyReport, reportMonths, shiftMonth, tashkentDate, trendReport, MONTH_NAMES } from "../../shared/report.js";
-import { formatDate, initials, memberColor } from "../utils.js";
+import { deadlineKey, monthLabel, monthlyReport, reportMonths, shiftMonth, tashkentDate, trendReport, MONTH_NAMES } from "../../shared/report.js";
+import { formatDate, formatDateTime, formatDeadline, initials, memberColor } from "../utils.js";
 import ResultModal from "./ResultModal.jsx";
 
 // Natija turlari: tartib — stacked chiziqdagi tartib ham shu
@@ -47,7 +47,7 @@ export default function ReportPage({ board, canEdit, onToast, onBoardChange, onR
     () =>
       report.members
         .flatMap((m) => m.tasks.map((t) => ({ ...t, memberId: m.id })))
-        .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.title.localeCompare(b.title)),
+        .sort((a, b) => deadlineKey(a).localeCompare(deadlineKey(b)) || a.title.localeCompare(b.title)),
     [report]
   );
   const memberTasks = allTasks.filter((t) => memberId === "all" || t.memberId === memberId);
@@ -80,8 +80,8 @@ export default function ReportPage({ board, canEdit, onToast, onBoardChange, onR
       ...allTasks.map((t) => [
         t.title,
         nameOf(t.memberId),
-        t.deadline,
-        t.completedAt ? tashkentDate(t.completedAt) : "",
+        t.deadline + (t.deadlineTime ? ` ${t.deadlineTime}` : ""),
+        t.completedAt ? (t.deadlineTime ? formatDateTime(t.completedAt) : tashkentDate(t.completedAt)) : "",
         RESULT_BY_KEY[t.result].label + (t.overridden ? " (admin)" : ""),
         t.note,
       ]),
@@ -390,8 +390,8 @@ export default function ReportPage({ board, canEdit, onToast, onBoardChange, onR
                             {nameOf(t.memberId)}
                           </span>
                         </td>
-                        <td className="nowrap">{formatDate(t.deadline)}</td>
-                        <td className="nowrap">{t.completedAt ? formatDate(tashkentDate(t.completedAt)) : <span className="muted">—</span>}</td>
+                        <td className="nowrap">{formatDeadline(t)}</td>
+                        <td className="nowrap">{t.completedAt ? (t.deadlineTime ? formatDateTime(t.completedAt) : formatDate(tashkentDate(t.completedAt))) : <span className="muted">—</span>}</td>
                         <td className="result-cell">
                           <span className={`result-pill pill-${t.result}`}>
                             {r.icon} {r.label}

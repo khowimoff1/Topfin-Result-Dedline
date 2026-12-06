@@ -3,14 +3,14 @@
 //
 // Qaysi vazifalar oyga kiradi: deadline'i shu oyga to'g'ri kelganlari.
 //  - bajarildi      — status "done"
-//  - o'z vaqtida    — deadline kuni yoki undan oldin yopilgan
+//  - o'z vaqtida    — deadline (soati berilgan bo'lsa — o'sha soat) o'tmasdan yopilgan
 //  - kechikib       — deadline'dan keyin yopilgan
 //    (admin izoh bilan natijani qo'lda o'zgartirishi mumkin: resultOverride + resultNote)
 //  - tasdiq kutadi  — xodim "bajardim" degan, admin hali tasdiqlamagan
 //  - bajarilmagan   — deadline o'tgan, hali yopilmagan
 //  - muddati kelmagan — deadline hali oldinda (joriy oy uchun)
 
-import { autoResult } from "./board.js";
+import { autoResult, deadlineMs } from "./board.js";
 
 export const MONTH_NAMES = [
   "Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
@@ -42,13 +42,35 @@ const dayNumber = (iso) => {
 };
 
 /**
- * Vazifa hozir yopilsa necha kun kechikkan bo'ladi (0 — o'z vaqtida).
- * Xodim "bajardim" degan bo'lsa — o'sha kun hisoblanadi (admin keyinroq tasdiqlasa ham).
+ * Vazifa `closedIso` paytida yopilgan bo'lsa qanchaga kechikkan: null — o'z vaqtida.
+ * { days: kalendar kunlari farqi, minutes: deadline paytidan beri o'tgan daqiqalar }
  */
-export function lateDaysOnClose(task, deadline = task.deadline, nowIso = new Date().toISOString()) {
-  const closedOn = tashkentDate(task.doneRequestedAt ?? nowIso);
-  return Math.max(0, Math.round(dayNumber(closedOn) - dayNumber(deadline)));
+export function lateness(task, closedIso) {
+  const ms = Date.parse(closedIso) - deadlineMs(task.deadline, task.deadlineTime);
+  if (!(ms > 0)) return null;
+  const days = Math.max(0, Math.round(dayNumber(tashkentDate(closedIso)) - dayNumber(task.deadline)));
+  return { days, minutes: Math.ceil(ms / 60_000) };
 }
+
+/**
+ * Vazifa hozir yopilsa qanchaga kechikkan bo'ladi (null — o'z vaqtida).
+ * Xodim "bajardim" degan bo'lsa — o'sha payt hisoblanadi (admin keyinroq tasdiqlasa ham).
+ */
+export function lateOnClose(task, deadline = task.deadline, deadlineTime = task.deadlineTime, nowIso = new Date().toISOString()) {
+  return lateness({ deadline, deadlineTime }, task.doneRequestedAt ?? nowIso);
+}
+
+/** { days: 2 } → "2 kun"; o'sha kuni soatdan keyin → "3 soat 15 daqiqa" */
+export function lateLabel(late) {
+  if (!late) return "";
+  if (late.days > 0) return `${late.days} kun`;
+  const h = Math.floor(late.minutes / 60);
+  const m = late.minutes % 60;
+  return h ? `${h} soat${m ? ` ${m} daqiqa` : ""}` : `${m} daqiqa`;
+}
+
+/** Deadline'ni tartiblash kaliti: sana + soat (soatsiz — kun oxiri). */
+export const deadlineKey = (t) => `${t.deadline} ${t.deadlineTime || "24:00"}`;
 
 const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
@@ -77,8 +99,7 @@ export function monthlyReport(board, monthKey, today) {
     let result;
     let auto = null;
     if (task.status === "done") {
-      const closedOn = task.completedAt ? tashkentDate(task.completedAt) : task.deadline;
-      auto = autoResult(task, closedOn);
+      auto = autoResult(task, task.completedAt);
       // Admin izoh bilan qo'lda belgilagan bo'lsa — o'sha hisobga olinadi
       result = task.resultOverride ?? auto;
     } else if (task.doneRequestedAt) result = "waiting";
@@ -95,6 +116,7 @@ export function monthlyReport(board, monthKey, today) {
       id: task.id,
       title: task.title,
       deadline: task.deadline,
+      deadlineTime: task.deadlineTime || "",
       completedAt: task.completedAt,
       result,
       autoResult: auto,
@@ -107,7 +129,7 @@ export function monthlyReport(board, monthKey, today) {
 
   const members = board.members.map((m) => {
     const row = finish(rows.get(m.id));
-    row.tasks.sort((a, b) => a.deadline.localeCompare(b.deadline));
+    row.tasks.sort((a, b) => deadlineKey(a).localeCompare(deadlineKey(b)));
     return { id: m.id, name: m.name, role: m.role, ...row };
   });
   // Eng yaxshi natija tepada

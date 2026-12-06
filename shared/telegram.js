@@ -11,10 +11,10 @@
 //  - saytga yangi zayavka kelsa — admin'ga "Qabul qilish / Rad etish" tugmalari bilan xabar
 import { createHash, createHmac } from "node:crypto";
 import { safeEqual } from "./auth.js";
-import { BoardError, updateTask } from "./board.js";
+import { BoardError, isPastDeadline, updateTask } from "./board.js";
 import { addLog, changeUserStatus, loadBoard, loadTelegram, loadUsers, nowIso } from "./store.js";
 import { motivationOfDay } from "./motivation.js";
-import { lateDaysOnClose, monthlyReport, shiftMonth } from "./report.js";
+import { deadlineKey, lateLabel, lateOnClose, monthlyReport, shiftMonth } from "./report.js";
 
 const TIME_ZONE = "Asia/Tashkent";
 const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
@@ -52,12 +52,17 @@ const fmtDate = (iso) => {
   return `${d}-${MONTHS[m - 1]}`;
 };
 
+/** "5-dekabr" yoki soati bo'lsa "5-dekabr, 18:00 gacha" */
+const fmtDeadline = (task) => `${fmtDate(task.deadline)}${task.deadlineTime ? `, ${task.deadlineTime} gacha` : ""}`;
+const sameDeadline = (a, b) => a.deadline === b.deadline && (a.deadlineTime ?? "") === (b.deadlineTime ?? "");
+
 function leftLabel(task, today) {
   if (task.status === "done") return "✅ Bajarildi";
   const d = daysBetween(today, task.deadline);
   if (d < 0) return `🔴 ${-d} kun kechikdi`;
-  if (d === 0) return "🟠 Bugun!";
-  if (d === 1) return "🟡 Ertaga";
+  if (isPastDeadline(task)) return `🔴 Kechikdi (${task.deadlineTime || "kun"} o'tdi)`;
+  if (d === 0) return task.deadlineTime ? `🟠 Bugun ${task.deadlineTime} gacha!` : "🟠 Bugun!";
+  if (d === 1) return task.deadlineTime ? `🟡 Ertaga ${task.deadlineTime} gacha` : "🟡 Ertaga";
   if (d <= 3) return `🟡 ${d} kun qoldi`;
   return `🟢 ${d} kun qoldi`;
 }
@@ -65,7 +70,7 @@ function leftLabel(task, today) {
 const sortActive = (tasks) =>
   tasks
     .filter((t) => t.status !== "done")
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+    .sort((a, b) => deadlineKey(a).localeCompare(deadlineKey(b)) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
 
 const emailHash = (email) => createHash("sha256").update(email).digest("hex").slice(0, 16);
 
@@ -156,7 +161,7 @@ function taskText(task, today, heading) {
     "",
     `📌 <b>${esc(task.title)}</b>`,
     task.description && `<i>${esc(short(task.description, 500))}</i>`,
-    `📅 Deadline: <b>${fmtDate(task.deadline)}</b> — ${leftLabel(task, today)}`,
+    `📅 Deadline: <b>${fmtDeadline(task)}</b> — ${leftLabel(task, today)}`,
     `⚡ Muhimlik: ${PRIORITY[task.priority]}`,
     `📍 Holat: <b>${statusLabel(task)}</b>`,
   ]
@@ -176,7 +181,7 @@ function taskButtons(task) {
 function taskListMessage(member, tasks, today) {
   const active = sortActive(tasks);
   if (active.length === 0) return { text: `🎉 <b>${esc(member.name)}</b>, faol vazifangiz yo'q!`, keyboard: [] };
-  const lines = active.map((t, i) => `${i + 1}. <b>${esc(t.title)}</b>\n    📅 ${fmtDate(t.deadline)} — ${leftLabel(t, today)} · ${statusLabel(t)}`);
+  const lines = active.map((t, i) => `${i + 1}. <b>${esc(t.title)}</b>\n    📅 ${fmtDeadline(t)} — ${leftLabel(t, today)} · ${statusLabel(t)}`);
   const keyboard = active
     .slice(0, 15)
     .map((t, i) =>
@@ -201,8 +206,9 @@ function dueSoonText(tasks, today, withOwner) {
     const owner = withOwner ? ` — ${esc(withOwner(t))}` : "";
     const line = `• ${esc(t.title)}${owner}`;
     if (d < 0) groups.overdue.push(`${line} <i>(${-d} kun)</i>`);
-    else if (d === 0) groups.today.push(line);
-    else if (d === 1) groups.tomorrow.push(line);
+    else if (d === 0 && isPastDeadline(t)) groups.overdue.push(`${line} <i>(bugun ${t.deadlineTime || ""})</i>`);
+    else if (d === 0) groups.today.push(t.deadlineTime ? `${line} <i>(${t.deadlineTime} gacha)</i>` : line);
+    else if (d === 1) groups.tomorrow.push(t.deadlineTime ? `${line} <i>(${t.deadlineTime} gacha)</i>` : line);
   }
   const parts = [];
   if (groups.overdue.length) parts.push(`🔴 <b>Kechikkan:</b>\n${groups.overdue.join("\n")}`);
@@ -214,8 +220,8 @@ function dueSoonText(tasks, today, withOwner) {
 function overviewText(board, today) {
   const rows = board.members.map((m) => {
     const active = sortActive(board.tasks.filter((t) => t.assigneeId === m.id));
-    const overdue = active.filter((t) => daysBetween(today, t.deadline) < 0).length;
-    const next = active[0] ? ` · eng yaqini: ${fmtDate(active[0].deadline)}` : "";
+    const overdue = active.filter((t) => isPastDeadline(t)).length;
+    const next = active[0] ? ` · eng yaqini: ${fmtDeadline(active[0])}` : "";
     return `👤 <b>${esc(m.name)}</b>: ${active.length} ta faol${overdue ? `, 🔴 ${overdue} ta kechikkan` : ""}${next}`;
   });
   const done = board.tasks.filter((t) => t.status === "done").length;
@@ -276,7 +282,7 @@ function teamReportText(report, final) {
 function memberReportText(report, m, final) {
   const head = `📊 <b>${final ? "Oy yakuni" : "Shu oy"} — ${report.label}</b>\n👤 ${esc(m.name)}`;
   if (!m.total) return `${head}\n\nBu oyda sizga deadline'i tushgan vazifa yo'q.`;
-  const missed = m.tasks.filter((t) => t.result === "missed").map((t) => `   • ${esc(t.title)} (${fmtDate(t.deadline)})`);
+  const missed = m.tasks.filter((t) => t.result === "missed").map((t) => `   • ${esc(t.title)} (${fmtDeadline(t)})`);
   const cheer =
     m.percent >= 90 ? "🏆 Ajoyib natija! Rahmat!" : m.percent >= 70 ? "👍 Yaxshi natija!" : "💪 Keyingi oyda yanada yaxshi bo'ladi!";
   return [
@@ -332,11 +338,12 @@ function reviewResultText(task, ok, today) {
     : taskText(task, today, "↩️ <b>Admin vazifani qaytardi</b> — hali to'liq bajarilmagan.\nTekshirib, tayyor bo'lgach yana «✅ Bajarildi»ni bosing.");
 }
 
-function lateQuestionText(task, memberName, lateDays) {
+function lateQuestionText(task, memberName) {
+  const late = lateLabel(lateOnClose(task)) || "biroz";
   return taskText(
     task,
     todayISO(),
-    `🙋 <b>${esc(memberName)}</b> vazifani bajardim dedi.\n\n⏰ <b>Deadline'dan ${lateDays} kun keyin bajarilgan.</b>\nHisobotda qanday hisoblansin?`
+    `🙋 <b>${esc(memberName)}</b> vazifani bajardim dedi.\n\n⏰ <b>Deadline'dan ${late} keyin bajarilgan.</b>\nHisobotda qanday hisoblansin?`
   );
 }
 
@@ -399,10 +406,9 @@ export async function notifyTaskChange(tg, storage, board, before, after) {
     if (before.status === "done" && after.status !== "done" && before.assigneeId === after.assigneeId) {
       // Admin bajarilgan vazifani qayta ishlashga qaytardi (xato topildi)
       const last = after.returns?.at(-1);
-      const deadlineLine =
-        before.deadline !== after.deadline
-          ? `📅 Yangi deadline: <b>${fmtDate(after.deadline)}</b> (avval ${fmtDate(before.deadline)} edi)`
-          : `📅 Deadline o'zgarmadi: <b>${fmtDate(after.deadline)}</b>`;
+      const deadlineLine = !sameDeadline(before, after)
+        ? `📅 Yangi deadline: <b>${fmtDeadline(after)}</b> (avval ${fmtDeadline(before)} edi)`
+        : `📅 Deadline o'zgarmadi: <b>${fmtDeadline(after)}</b>`;
       const heading = [
         `↩️ <b>${esc(nameOf(after.assigneeId))}, vazifa qayta ishlashga qaytarildi</b>`,
         last?.reason && `❗ Sabab: <i>${esc(last.reason)}</i>`,
@@ -430,8 +436,8 @@ export async function notifyTaskChange(tg, storage, board, before, after) {
     } else if (before.assigneeId !== after.assigneeId) {
       tell(after.assigneeId, taskText(after, today, `🔁 <b>${esc(nameOf(after.assigneeId))}, sizga vazifa o'tkazildi!</b>`), taskButtons(after));
       tell(before.assigneeId, `↪️ <b>${esc(after.title)}</b> vazifasi ${esc(nameOf(after.assigneeId))}ga o'tkazildi.`);
-    } else if (before.deadline !== after.deadline) {
-      tell(after.assigneeId, taskText(after, today, `⏰ <b>Deadline o'zgardi:</b> ${fmtDate(before.deadline)} → ${fmtDate(after.deadline)}`), taskButtons(after));
+    } else if (!sameDeadline(before, after)) {
+      tell(after.assigneeId, taskText(after, today, `⏰ <b>Deadline o'zgardi:</b> ${fmtDeadline(before)} → ${fmtDeadline(after)}`), taskButtons(after));
     } else if (before.title !== after.title || before.description !== after.description || before.priority !== after.priority) {
       tell(after.assigneeId, taskText(after, today, "✏️ <b>Vazifa yangilandi</b>"), taskButtons(after));
     }
@@ -697,9 +703,8 @@ async function onCallback(tg, storage, query) {
     }
     const ok = value === "ok";
     // Kechikkan bo'lsa — avval so'raymiz: kechikkan bo'lib qolsinmi yoki uzrli sabab bilan "o'z vaqtida"mi
-    const lateDays = ok ? lateDaysOnClose(task) : 0;
-    if (lateDays > 0) {
-      await edit(tg, query.message, lateQuestionText(task, memberName, lateDays), lateQuestionButtons(task));
+    if (ok && lateOnClose(task)) {
+      await edit(tg, query.message, lateQuestionText(task, memberName), lateQuestionButtons(task));
       return answer("⏰ Kechikkan vazifa — natijani tanlang");
     }
     await finishReview(tg, storage, task, ok, chatId, query.message);
@@ -722,7 +727,7 @@ async function onCallback(tg, storage, query) {
     if (value === "back") {
       delete tgData.pendingNotes?.[chatId];
       await storage.set("telegram", tgData);
-      await edit(tg, query.message, lateQuestionText(task, memberName, lateDaysOnClose(task)), lateQuestionButtons(task));
+      await edit(tg, query.message, lateQuestionText(task, memberName), lateQuestionButtons(task));
       return answer("");
     }
     if (value !== "latenote" && value !== "ontime") return answer("Noto'g'ri buyruq");
@@ -734,7 +739,7 @@ async function onCallback(tg, storage, query) {
       result === "onTime"
         ? "✍️ <b>Uzrli sababni bitta xabar qilib yozing</b> — vazifa «o'z vaqtida» deb hisoblanadi.\n<i>Masalan: mijoz hujjatlarni kech yubordi.</i>"
         : "✍️ <b>Izohni bitta xabar qilib yozing</b> — vazifa «kechikkan» bo'lib qoladi.";
-    await edit(tg, query.message, `${lateQuestionText(task, memberName, lateDaysOnClose(task))}\n\n${ask}`, [
+    await edit(tg, query.message, `${lateQuestionText(task, memberName)}\n\n${ask}`, [
       [{ text: "⬅️ Ortga", callback_data: `c:${task.id}:back` }],
     ]);
     return answer("Izohni yozing");

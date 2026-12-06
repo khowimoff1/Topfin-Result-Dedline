@@ -1,4 +1,4 @@
-import { PRIORITY_LABELS, STATUS_LABELS, deadlineInfo, formatDate } from "../utils.js";
+import { PRIORITY_LABELS, STATUS_LABELS, deadlineInfo, formatDeadline } from "../utils.js";
 
 export default function TaskCard({ task, canEdit, onEdit, onToggleDone, onDelete, onReview }) {
   const info = deadlineInfo(task);
@@ -39,7 +39,7 @@ export default function TaskCard({ task, canEdit, onEdit, onToggleDone, onDelete
 
       <div className="task-meta">
         <span className={`badge badge-${info.level}`}>{info.label}</span>
-        <span className="muted">📅 {formatDate(task.deadline)}</span>
+        <span className="muted">📅 {formatDeadline(task)}</span>
       </div>
       <div className="task-meta">
         <span className={`prio prio-${task.priority}`}>{PRIORITY_LABELS[task.priority]}</span>

@@ -2,8 +2,8 @@
 // Deadline'ni saqlab qolish yoki yangisini belgilash mumkin; eski ma'lumotlar tarixda qoladi.
 import { useState } from "react";
 import Modal from "./Modal.jsx";
-import { toISODate } from "../../shared/board.js";
-import { formatDate, formatDateTime } from "../utils.js";
+import { isPastDeadline, toISODate } from "../../shared/board.js";
+import { formatDateTime, formatDeadline } from "../utils.js";
 
 const inDays = (n) => {
   const d = new Date();
@@ -14,11 +14,12 @@ const inDays = (n) => {
 export default function ReturnModal({ task, memberName, onSave, onClose }) {
   const today = toISODate(new Date());
   const [reason, setReason] = useState("");
-  const [keepDeadline, setKeepDeadline] = useState(task.deadline >= today);
+  const oldPassed = isPastDeadline(task);
+  const [keepDeadline, setKeepDeadline] = useState(!oldPassed);
   const [deadline, setDeadline] = useState(task.deadline >= today ? task.deadline : inDays(2));
+  const [time, setTime] = useState(task.deadlineTime ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const oldPassed = task.deadline < today;
   const history = task.returns ?? [];
 
   async function submit(e) {
@@ -28,7 +29,12 @@ export default function ReturnModal({ task, memberName, onSave, onClose }) {
     setSaving(true);
     setError("");
     try {
-      await onSave({ status: "doing", returnReason: reason.trim(), deadline: keepDeadline ? task.deadline : deadline });
+      await onSave({
+        status: "doing",
+        returnReason: reason.trim(),
+        deadline: keepDeadline ? task.deadline : deadline,
+        deadlineTime: keepDeadline ? task.deadlineTime ?? "" : time,
+      });
       onClose();
     } catch (err) {
       setError(err.message);
@@ -42,7 +48,7 @@ export default function ReturnModal({ task, memberName, onSave, onClose }) {
         <div className="result-task">
           <b>{task.title}</b>
           <span className="muted small">
-            👤 {memberName} · 📅 Deadline: {formatDate(task.deadline)}
+            👤 {memberName} · 📅 Deadline: {formatDeadline(task)}
             {task.completedAt && ` · ✅ Yopilgan: ${formatDateTime(task.completedAt)}`}
           </span>
           {history.length > 0 && <span className="small">↩️ Avval {history.length} marta qaytarilgan</span>}
@@ -64,7 +70,7 @@ export default function ReturnModal({ task, memberName, onSave, onClose }) {
           <label className={`result-option ${keepDeadline ? "active" : ""}`}>
             <input type="radio" name="deadline" checked={keepDeadline} onChange={() => setKeepDeadline(true)} />
             <span>
-              <b>📅 Eski deadline'ni saqlash — {formatDate(task.deadline)}</b>
+              <b>📅 Eski deadline'ni saqlash — {formatDeadline(task)}</b>
               <small className="muted">
                 {oldPassed
                   ? "Muddati o'tib ketgan — vazifa darhol «kechikkan» bo'lib ko'rinadi va hisobotda ham shunday hisoblanadi."
@@ -78,7 +84,10 @@ export default function ReturnModal({ task, memberName, onSave, onClose }) {
               <b>🗓 Yangi deadline belgilash</b>
               <small className="muted">Xatoni tuzatish uchun yangi muddat beriladi.</small>
               {!keepDeadline && (
-                <input type="date" value={deadline} min={today} onChange={(e) => setDeadline(e.target.value)} className="return-date" />
+                <span className="date-time return-date">
+                  <input type="date" value={deadline} min={today} onChange={(e) => setDeadline(e.target.value)} aria-label="Yangi deadline sanasi" />
+                  <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Soat (ixtiyoriy)" title="Soat — ixtiyoriy" />
+                </span>
               )}
             </span>
           </label>
@@ -109,6 +118,8 @@ export default function ReturnModal({ task, memberName, onSave, onClose }) {
   );
 }
 
+const fmtReturn = (deadline, time) => formatDeadline({ deadline, deadlineTime: time });
+
 /** Vazifa necha marta, qachon va nima sababdan qaytarilgani. */
 export function ReturnHistory({ returns }) {
   return (
@@ -121,9 +132,9 @@ export function ReturnHistory({ returns }) {
           </span>
           <span className="muted small">
             {r.completedAt && `Avval yopilgan: ${formatDateTime(r.completedAt)} · `}
-            {r.deadlineAfter && r.deadlineAfter !== r.deadlineBefore
-              ? `Deadline: ${formatDate(r.deadlineBefore)} → ${formatDate(r.deadlineAfter)}`
-              : `Deadline o'zgarmagan: ${formatDate(r.deadlineBefore)}`}
+            {r.deadlineAfter && (r.deadlineAfter !== r.deadlineBefore || (r.timeAfter ?? "") !== (r.timeBefore ?? ""))
+              ? `Deadline: ${fmtReturn(r.deadlineBefore, r.timeBefore)} → ${fmtReturn(r.deadlineAfter, r.timeAfter)}`
+              : `Deadline o'zgarmagan: ${fmtReturn(r.deadlineBefore, r.timeBefore)}`}
           </span>
         </li>
       ))}

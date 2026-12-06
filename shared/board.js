@@ -7,11 +7,32 @@ export const PRIORITIES = ["low", "medium", "high"];
 /** Admin bajarilgan vazifaning natijasini qo'lda belgilashi mumkin (hisobot uchun). */
 export const RESULT_OVERRIDES = ["onTime", "late"];
 
-/** Bajarilgan vazifa avtomatik qaysi natijaga tushadi: deadline kuni yoki oldin yopilgan bo'lsa — o'z vaqtida. */
-export function autoResult(task, closedOnDate) {
-  return closedOnDate <= task.deadline ? "onTime" : "late";
-}
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Deadline soati "HH:MM" (ixtiyoriy). Bo'sh bo'lsa — kun oxirigacha. */
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TASHKENT_OFFSET_MS = 5 * 3_600_000; // Toshkent UTC+5, yozgi vaqt yo'q
+
+/**
+ * Deadline'ning aniq payti (ms, Toshkent vaqti bo'yicha).
+ * Soat berilmagan bo'lsa — o'sha kunning oxiri (23:59:59).
+ */
+export function deadlineMs(deadline, time) {
+  const [y, m, d] = deadline.split("-").map(Number);
+  if (TIME_RE.test(time ?? "")) {
+    const [hh, mm] = time.split(":").map(Number);
+    return Date.UTC(y, m - 1, d, hh, mm) - TASHKENT_OFFSET_MS;
+  }
+  return Date.UTC(y, m - 1, d + 1) - 1 - TASHKENT_OFFSET_MS;
+}
+
+/** Bajarilmagan vazifaning deadline payti (soati bilan) o'tib ketganmi. */
+export const isPastDeadline = (task, nowMs = Date.now()) => nowMs > deadlineMs(task.deadline, task.deadlineTime);
+
+/** Bajarilgan vazifa avtomatik qaysi natijaga tushadi: deadline (soati bilan) o'tmasdan yopilgan bo'lsa — o'z vaqtida. */
+export function autoResult(task, closedAtIso) {
+  if (!closedAtIso) return "onTime";
+  return Date.parse(closedAtIso) <= deadlineMs(task.deadline, task.deadlineTime) ? "onTime" : "late";
+}
 
 export class BoardError extends Error {
   constructor(message, status = 400) {
@@ -80,6 +101,8 @@ function buildTask(input, board, base = {}) {
     throw new BoardError("Mas'ul xodimni tanlang");
   }
   if (!DATE_RE.test(src.deadline ?? "")) throw new BoardError("Deadline sanasini kiriting");
+  const deadlineTime = typeof src.deadlineTime === "string" ? src.deadlineTime.trim() : "";
+  if (deadlineTime && !TIME_RE.test(deadlineTime)) throw new BoardError("Deadline soatini to'g'ri kiriting (masalan 18:00)");
 
   const status = STATUSES.includes(src.status) ? src.status : "todo";
   let completedAt = null;
@@ -123,6 +146,8 @@ function buildTask(input, board, base = {}) {
         completedAt: base.completedAt ?? null,
         deadlineBefore: base.deadline,
         deadlineAfter: src.deadline,
+        timeBefore: base.deadlineTime ?? "",
+        timeAfter: deadlineTime,
         resultOverride: base.resultOverride ?? null,
       },
     ].slice(-20);
@@ -134,6 +159,7 @@ function buildTask(input, board, base = {}) {
     description: cleanText(src.description, 2000),
     assigneeId: src.assigneeId,
     deadline: src.deadline,
+    deadlineTime,
     priority: PRIORITIES.includes(src.priority) ? src.priority : "medium",
     status,
     createdAt: base.createdAt ?? new Date().toISOString(),

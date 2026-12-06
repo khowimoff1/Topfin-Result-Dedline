@@ -1,3 +1,5 @@
+import { isPastDeadline } from "../shared/board.js";
+import { deadlineKey } from "../shared/report.js";
 // Kompaniya logosi (kirish sahifasi va sarlavhada) — public/logo.svg
 export const LOGO_URL = "/logo.svg";
 
@@ -32,6 +34,11 @@ export function formatDate(iso) {
   return `${d.getDate()}-${MONTHS[d.getMonth()]}, ${d.getFullYear()}`;
 }
 
+/** "23-noyabr, 2026" + soat bo'lsa ", 18:00 gacha" */
+export function formatDeadline(task) {
+  return `${formatDate(task.deadline)}${task.deadlineTime ? `, ${task.deadlineTime} gacha` : ""}`;
+}
+
 /** Bugundan deadline'gacha necha kun qolgani (manfiy = kechikkan). */
 export function daysLeft(iso) {
   const today = new Date();
@@ -39,13 +46,18 @@ export function daysLeft(iso) {
   return Math.round((parseLocalDate(iso) - today) / 86_400_000);
 }
 
+/** Bajarilmagan vazifaning muddati (soati bilan) o'tib ketganmi. */
+export const isOverdue = (task) => task.status !== "done" && isPastDeadline(task);
+
 /** Deadline holati: matn + rang darajasi. */
 export function deadlineInfo(task) {
   if (task.status === "done") return { label: "Bajarildi", level: "done", days: null };
   const days = daysLeft(task.deadline);
+  const time = task.deadlineTime;
   if (days < 0) return { label: `${-days} kun kechikdi`, level: "overdue", days };
-  if (days === 0) return { label: "Bugun!", level: "today", days };
-  if (days === 1) return { label: "Ertaga", level: "soon", days };
+  if (isPastDeadline(task)) return { label: `Kechikdi (${time || "kun"} o'tdi)`, level: "overdue", days: -1 };
+  if (days === 0) return { label: time ? `Bugun ${time} gacha!` : "Bugun!", level: "today", days };
+  if (days === 1) return { label: time ? `Ertaga ${time} gacha` : "Ertaga", level: "soon", days };
   if (days <= 3) return { label: `${days} kun qoldi`, level: "soon", days };
   if (days <= 7) return { label: `${days} kun qoldi`, level: "week", days };
   return { label: `${days} kun qoldi`, level: "later", days };
@@ -57,7 +69,7 @@ export function sortTasks(tasks) {
   return [...tasks].sort(
     (a, b) =>
       (a.status === "done") - (b.status === "done") ||
-      a.deadline.localeCompare(b.deadline) ||
+      deadlineKey(a).localeCompare(deadlineKey(b)) ||
       PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
   );
 }

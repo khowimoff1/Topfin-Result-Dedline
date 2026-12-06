@@ -2,19 +2,11 @@
 // Masalan, muhim sabab bilan kechikkan vazifani "o'z vaqtida" deb hisoblash.
 import { useState } from "react";
 import Modal from "./Modal.jsx";
-import { tashkentDate } from "../../shared/report.js";
-import { formatDate } from "../utils.js";
-
-const daysBetween = (from, to) => {
-  const utc = (iso) => {
-    const [y, m, d] = iso.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  return Math.round((utc(to) - utc(from)) / 86_400_000);
-};
+import { lateLabel, lateness } from "../../shared/report.js";
+import { formatDateTime, formatDeadline } from "../utils.js";
 
 const OPTIONS = [
-  { value: "", icon: "🤖", label: "Avtomatik", hint: "deadline va yopilgan kunga qarab" },
+  { value: "", icon: "🤖", label: "Avtomatik", hint: "deadline va yopilgan vaqtga qarab" },
   { value: "onTime", icon: "✅", label: "O'z vaqtida deb hisoblash", hint: "masalan, kechikish uzrli sabab bilan" },
   { value: "late", icon: "⏰", label: "Kechikkan deb hisoblash", hint: "masalan, ish sifatsiz yoki chala topshirilgan" },
 ];
@@ -25,12 +17,8 @@ export default function ResultModal({ task, memberName, onSave, onClose }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const closedOn = task.completedAt ? tashkentDate(task.completedAt) : task.deadline;
-  const lateDays = daysBetween(task.deadline, closedOn);
-  const autoText =
-    task.autoResult === "onTime"
-      ? "✅ O'z vaqtida"
-      : `⏰ Kechikib — ${lateDays} kun kechikdi`;
+  const late = task.completedAt ? lateness(task, task.completedAt) : null;
+  const autoText = task.autoResult === "onTime" || !late ? "✅ O'z vaqtida" : `⏰ Kechikib — ${lateLabel(late)} kechikdi`;
 
   async function submit(e) {
     e.preventDefault();
@@ -52,7 +40,7 @@ export default function ResultModal({ task, memberName, onSave, onClose }) {
         <div className="result-task">
           <b>{task.title}</b>
           <span className="muted small">
-            👤 {memberName} · 📅 Deadline: {formatDate(task.deadline)} · Yopildi: {formatDate(closedOn)}
+            👤 {memberName} · 📅 Deadline: {formatDeadline(task)} · Yopildi: {formatDateTime(task.completedAt)}
           </span>
           <span className="small">
             Avtomatik natija: <b>{autoText}</b>

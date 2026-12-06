@@ -2,9 +2,9 @@
 // hisobotda kechikkan bo'lib qolsinmi yoki uzrli sabab bilan "o'z vaqtida" deb hisoblansinmi — izoh bilan.
 import { useState } from "react";
 import Modal from "./Modal.jsx";
-import { formatDate } from "../utils.js";
+import { formatDeadline } from "../utils.js";
 
-export default function LateDoneModal({ task, memberName, lateDays, onConfirm, onClose }) {
+export default function LateDoneModal({ task, memberName, lateText, onConfirm, onClose }) {
   const [choice, setChoice] = useState("late");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -32,10 +32,10 @@ export default function LateDoneModal({ task, memberName, lateDays, onConfirm, o
         <div className="result-task late-box">
           <b>{task.title}</b>
           <span className="muted small">
-            👤 {memberName} · 📅 Deadline: {formatDate(task.deadline)}
+            👤 {memberName} · 📅 Deadline: {formatDeadline(task)}
           </span>
           <span className="small">
-            Deadline'dan <b>{lateDays} kun</b> keyin bajarildi. Hisobotda qanday hisoblansin?
+            Deadline'dan <b>{lateText}</b> keyin bajarildi. Hisobotda qanday hisoblansin?
           </span>
         </div>
 

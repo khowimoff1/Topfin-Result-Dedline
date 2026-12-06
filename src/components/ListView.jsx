@@ -1,4 +1,4 @@
-import { PRIORITY_LABELS, STATUS_LABELS, deadlineInfo, formatDate, initials, memberColor } from "../utils.js";
+import { PRIORITY_LABELS, STATUS_LABELS, deadlineInfo, formatDeadline, initials, memberColor } from "../utils.js";
 
 export default function ListView({ tasks, members, canEdit, onEdit, onToggleDone }) {
   const memberIndex = new Map(members.map((m, i) => [m.id, i]));
@@ -48,7 +48,7 @@ export default function ListView({ tasks, members, canEdit, onEdit, onToggleDone
                     {member?.name}
                   </span>
                 </td>
-                <td className="nowrap">{formatDate(t.deadline)}</td>
+                <td className="nowrap">{formatDeadline(t)}</td>
                 <td>
                   <span className={`badge badge-${info.level}`}>{info.label}</span>
                 </td>

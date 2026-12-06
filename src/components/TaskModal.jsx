@@ -4,6 +4,9 @@ import { ReturnHistory } from "./ReturnModal.jsx";
 import { toISODate } from "../../shared/board.js";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../utils.js";
 
+// Tez tanlash: "" — soatsiz (kun oxirigacha)
+const TIME_PRESETS = ["", "10:00", "13:00", "18:00"];
+
 function emptyTask(members, assigneeId) {
   const inAWeek = new Date();
   inAWeek.setDate(inAWeek.getDate() + 7);
@@ -12,6 +15,7 @@ function emptyTask(members, assigneeId) {
     description: "",
     assigneeId: assigneeId ?? members[0]?.id ?? "",
     deadline: toISODate(inAWeek),
+    deadlineTime: "",
     priority: "medium",
     status: "todo",
   };
@@ -69,10 +73,31 @@ export default function TaskModal({ task, members, defaultAssignee, readOnly, on
               ))}
             </select>
           </label>
-          <label>
-            Deadline *
-            <input type="date" value={form.deadline} onChange={set("deadline")} required />
-          </label>
+          <div className="field">
+            <span>Deadline *</span>
+            <div className="date-time">
+              <input type="date" value={form.deadline} onChange={set("deadline")} required aria-label="Deadline sanasi" />
+              <input
+                type="time"
+                value={form.deadlineTime ?? ""}
+                onChange={set("deadlineTime")}
+                aria-label="Deadline soati (ixtiyoriy)"
+                title="Soat — ixtiyoriy. Bo'sh qolsa, kun oxirigacha."
+              />
+            </div>
+            <div className="time-chips">
+              {TIME_PRESETS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`time-chip ${(form.deadlineTime ?? "") === t ? "active" : ""}`}
+                  onClick={() => setForm((f) => ({ ...f, deadlineTime: t }))}
+                >
+                  {t || "Kun oxiri"}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="form-row">

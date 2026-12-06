@@ -4,14 +4,14 @@ import TaskCard from "./components/TaskCard.jsx";
 import TaskModal from "./components/TaskModal.jsx";
 import ReturnModal from "./components/ReturnModal.jsx";
 import LateDoneModal from "./components/LateDoneModal.jsx";
-import { lateDaysOnClose } from "../shared/report.js";
+import { lateLabel, lateOnClose } from "../shared/report.js";
 import MembersModal from "./components/MembersModal.jsx";
 import ListView from "./components/ListView.jsx";
 import LoginPage from "./components/LoginPage.jsx";
 import UsersModal from "./components/UsersModal.jsx";
 import TelegramModal from "./components/TelegramModal.jsx";
 import ReportPage from "./components/ReportPage.jsx";
-import { LOGO_URL, daysLeft, formatDate, initials, memberColor, sortTasks } from "./utils.js";
+import { LOGO_URL, daysLeft, formatDate, initials, isOverdue, memberColor, sortTasks } from "./utils.js";
 import { toISODate } from "../shared/board.js";
 
 const REFRESH_MS = 30_000; // boshqa xodimlarning o'zgarishlarini 30 soniyada bir yangilash
@@ -34,7 +34,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null); // {task?, assigneeId?}
   const [returning, setReturning] = useState(null); // qayta ishlashga qaytarilayotgan bajarilgan vazifa
-  const [lateDone, setLateDone] = useState(null); // {task, patch, lateDays, message} — kechikkan vazifani yopish
+  const [lateDone, setLateDone] = useState(null); // {task, patch, lateText, message} — kechikkan vazifani yopish
   const [membersOpen, setMembersOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [telegramOpen, setTelegramOpen] = useState(false);
@@ -117,9 +117,10 @@ export default function App() {
   // hisobotda kechikkan bo'lib qolsinmi yoki uzrli sabab bilan "o'z vaqtida" deb hisoblansinmi (izoh bilan).
   const closeDone = (task, patch = {}, message) => {
     const deadline = patch.deadline ?? task.deadline;
-    const lateDays = lateDaysOnClose(task, deadline);
-    if (lateDays > 0) {
-      setLateDone({ task: { ...task, deadline }, patch, lateDays, message });
+    const deadlineTime = patch.deadlineTime ?? task.deadlineTime ?? "";
+    const late = lateOnClose(task, deadline, deadlineTime);
+    if (late) {
+      setLateDone({ task: { ...task, deadline, deadlineTime }, patch, lateText: lateLabel(late), message });
       return Promise.resolve();
     }
     return run(() => api.updateTask(task.id, { ...patch, status: "done" }), message);
@@ -169,10 +170,10 @@ export default function App() {
     return {
       total: tasks.length,
       active: open.length,
-      overdue: open.filter((t) => daysLeft(t.deadline) < 0).length,
+      overdue: open.filter(isOverdue).length,
       soon: open.filter((t) => {
         const d = daysLeft(t.deadline);
-        return d >= 0 && d <= 3;
+        return d >= 0 && d <= 3 && !isOverdue(t);
       }).length,
       done: tasks.length - open.length,
       review: open.filter((t) => t.doneRequestedAt).length,
@@ -186,7 +187,7 @@ export default function App() {
         if (filter === "active" && t.status === "done") return false;
         if (filter === "done" && t.status !== "done") return false;
         if (filter === "review" && !t.doneRequestedAt) return false;
-        if (filter === "overdue" && (t.status === "done" || daysLeft(t.deadline) >= 0)) return false;
+        if (filter === "overdue" && !isOverdue(t)) return false;
         if (q && !`${t.title} ${t.description}`.toLowerCase().includes(q)) return false;
         return true;
       })
@@ -319,7 +320,7 @@ export default function App() {
             const mine = visibleTasks.filter((t) => t.assigneeId === m.id);
             const all = board.tasks.filter((t) => t.assigneeId === m.id);
             const open = all.filter((t) => t.status !== "done");
-            const overdue = open.filter((t) => daysLeft(t.deadline) < 0).length;
+            const overdue = open.filter(isOverdue).length;
             const progress = all.length ? Math.round(((all.length - open.length) / all.length) * 100) : 0;
             return (
               <div className="column" key={m.id}>
@@ -379,7 +380,7 @@ export default function App() {
         <LateDoneModal
           task={lateDone.task}
           memberName={board.members.find((m) => m.id === lateDone.task.assigneeId)?.name ?? ""}
-          lateDays={lateDone.lateDays}
+          lateText={lateDone.lateText}
           onConfirm={(extra) =>
             run(() => api.updateTask(lateDone.task.id, { ...lateDone.patch, status: "done", ...extra }), lateDone.message ?? "Vazifa yopildi")
           }
