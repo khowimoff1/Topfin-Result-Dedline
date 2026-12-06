@@ -19,6 +19,9 @@ Jamoa (4 xodim) uchun vazifalar va deadline'lar shabloni.
   - xodim **✅ Bajarildi** bossa vazifa darhol yopilmaydi: admin'ga «Rostdan bajarildimi?» savoli
     **✅ Tasdiqlash / ↩️ Qaytarish** tugmalari bilan boradi (saytda ham shu tugmalar chiqadi).
     Tasdiqlansa — vazifa yopiladi, qaytarilsa — xodimga «qayta ishlang» xabari boradi
+  - vazifa **kechikib** bajarilgan bo'lsa, admin tasdiqlaganda (saytda ham, botda ham) so'raladi:
+    **⏰ kechikkan deb qolsin** (izoh ixtiyoriy) yoki **✅ o'z vaqtida deb hisoblansin** (uzrli sabab — izoh majburiy).
+    Botda izoh keyingi oddiy xabar bilan yoziladi (`/bekor` — bekor qilish)
   - har kuni soat **9:00** da — kechikkan, bugungi va ertangi vazifalar haqida eslatma (admin'ga — umumiy holat)
   - saytga yangi zayavka kelsa — admin'ga **Qabul qilish / Rad etish** tugmalari bilan xabar
   - har oyning **1-kuni** — o'tgan oy yakuni: admin'ga butun jamoa (kim necha foiz), xodimga o'z natijasi

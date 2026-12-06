@@ -3,6 +3,8 @@ import * as api from "./api.js";
 import TaskCard from "./components/TaskCard.jsx";
 import TaskModal from "./components/TaskModal.jsx";
 import ReturnModal from "./components/ReturnModal.jsx";
+import LateDoneModal from "./components/LateDoneModal.jsx";
+import { lateDaysOnClose } from "../shared/report.js";
 import MembersModal from "./components/MembersModal.jsx";
 import ListView from "./components/ListView.jsx";
 import LoginPage from "./components/LoginPage.jsx";
@@ -32,6 +34,7 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null); // {task?, assigneeId?}
   const [returning, setReturning] = useState(null); // qayta ishlashga qaytarilayotgan bajarilgan vazifa
+  const [lateDone, setLateDone] = useState(null); // {task, patch, lateDays, message} — kechikkan vazifani yopish
   const [membersOpen, setMembersOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [telegramOpen, setTelegramOpen] = useState(false);
@@ -110,13 +113,29 @@ export default function App() {
     return next;
   };
 
-  const saveTask = (form) =>
-    form.id ? run(() => api.updateTask(form.id, form), "Saqlandi") : run(() => api.createTask(form), "Vazifa qo'shildi");
+  // Vazifani "bajarildi" deb yopish. Kechikkan bo'lsa — avval so'raymiz:
+  // hisobotda kechikkan bo'lib qolsinmi yoki uzrli sabab bilan "o'z vaqtida" deb hisoblansinmi (izoh bilan).
+  const closeDone = (task, patch = {}, message) => {
+    const deadline = patch.deadline ?? task.deadline;
+    const lateDays = lateDaysOnClose(task, deadline);
+    if (lateDays > 0) {
+      setLateDone({ task: { ...task, deadline }, patch, lateDays, message });
+      return Promise.resolve();
+    }
+    return run(() => api.updateTask(task.id, { ...patch, status: "done" }), message);
+  };
+
+  const saveTask = (form) => {
+    if (!form.id) return run(() => api.createTask(form), "Vazifa qo'shildi");
+    const original = board.tasks.find((t) => t.id === form.id);
+    if (form.status === "done" && original && original.status !== "done") return closeDone(original, form, "Saqlandi");
+    return run(() => api.updateTask(form.id, form), "Saqlandi");
+  };
 
   // Bajarilgan vazifadan belgini olib tashlash = qayta ishlashga qaytarish (sabab va deadline so'raladi)
   const toggleDone = (task) => {
     if (task.status === "done") return setReturning(task);
-    run(() => api.updateTask(task.id, { status: "done" })).catch((err) => setToast(err.message));
+    closeDone(task).catch((err) => setToast(err.message));
   };
 
   const openReturn = (taskId) => {
@@ -129,9 +148,9 @@ export default function App() {
 
   // Xodim botda "Bajarildi" bosgan vazifani tasdiqlash yoki qaytarish
   const reviewTask = (task, ok) =>
-    run(
-      () => api.updateTask(task.id, ok ? { status: "done" } : { status: "doing", doneRequested: false }),
-      ok ? "Tasdiqlandi — vazifa yopildi" : "Xodimga qaytarildi"
+    (ok
+      ? closeDone(task, {}, "Tasdiqlandi — vazifa yopildi")
+      : run(() => api.updateTask(task.id, { status: "doing", doneRequested: false }), "Xodimga qaytarildi")
     ).catch((err) => setToast(err.message));
 
   const removeTask = async (task) => {
@@ -354,6 +373,17 @@ export default function App() {
           onDelete={removeTask}
           onReturn={canEdit ? (task) => openReturn(task.id) : undefined}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {lateDone && canEdit && (
+        <LateDoneModal
+          task={lateDone.task}
+          memberName={board.members.find((m) => m.id === lateDone.task.assigneeId)?.name ?? ""}
+          lateDays={lateDone.lateDays}
+          onConfirm={(extra) =>
+            run(() => api.updateTask(lateDone.task.id, { ...lateDone.patch, status: "done", ...extra }), lateDone.message ?? "Vazifa yopildi")
+          }
+          onClose={() => setLateDone(null)}
         />
       )}
       {returning && canEdit && (

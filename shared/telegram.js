@@ -14,7 +14,7 @@ import { safeEqual } from "./auth.js";
 import { BoardError, updateTask } from "./board.js";
 import { addLog, changeUserStatus, loadBoard, loadTelegram, loadUsers, nowIso } from "./store.js";
 import { motivationOfDay } from "./motivation.js";
-import { monthlyReport, shiftMonth } from "./report.js";
+import { lateDaysOnClose, monthlyReport, shiftMonth } from "./report.js";
 
 const TIME_ZONE = "Asia/Tashkent";
 const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
@@ -318,11 +318,65 @@ function reviewRequestText(task, memberName, today) {
   return taskText(task, today, `🙋 <b>${esc(memberName)}</b> vazifani <b>bajardim</b> dedi.\n\n❓ <b>Rostdan ham bajarildimi?</b>`);
 }
 
+/** Admin qarori va izohi haqida qator (bo'lmasa — bo'sh). */
+function overrideLine(task) {
+  if (!task.resultOverride) return "";
+  const what = task.resultOverride === "onTime" ? "✅ «o'z vaqtida» deb hisoblandi" : "⏰ «kechikkan» deb hisoblandi";
+  return `\n${what}${task.resultNote ? `\n💬 Admin izohi: <i>${esc(task.resultNote)}</i>` : ""}`;
+}
+
 /** Admin qaroridan keyin xodimga xabar. */
 function reviewResultText(task, ok, today) {
   return ok
-    ? taskText(task, today, "🎉 <b>Admin tasdiqladi!</b> Vazifa bajarildi deb yopildi. Rahmat 👏")
+    ? taskText(task, today, `🎉 <b>Admin tasdiqladi!</b> Vazifa bajarildi deb yopildi. Rahmat 👏${overrideLine(task)}`)
     : taskText(task, today, "↩️ <b>Admin vazifani qaytardi</b> — hali to'liq bajarilmagan.\nTekshirib, tayyor bo'lgach yana «✅ Bajarildi»ni bosing.");
+}
+
+function lateQuestionText(task, memberName, lateDays) {
+  return taskText(
+    task,
+    todayISO(),
+    `🙋 <b>${esc(memberName)}</b> vazifani bajardim dedi.\n\n⏰ <b>Deadline'dan ${lateDays} kun keyin bajarilgan.</b>\nHisobotda qanday hisoblansin?`
+  );
+}
+
+const lateQuestionButtons = (task) => [
+  [{ text: "⏰ Kechikkan deb qolsin", callback_data: `c:${task.id}:late` }],
+  [{ text: "⏰ Kechikkan + izoh yozaman", callback_data: `c:${task.id}:latenote` }],
+  [{ text: "✅ O'z vaqtida (uzrli sabab bilan)", callback_data: `c:${task.id}:ontime` }],
+  [{ text: "↩️ Yo'q, qaytarish", callback_data: `r:${task.id}:no` }],
+];
+
+/**
+ * Xodimning "bajardim" so'roviga admin javobi: tasdiqlash (extra — natija + izoh) yoki qaytarish.
+ * Saqlaydi, jurnalga yozadi, admin xabarini yangilaydi, xodim va boshqa admin'larga xabar beradi.
+ */
+async function finishReview(tg, storage, task, ok, adminChatId, messageRef, extra = {}) {
+  let board = await loadBoard(storage);
+  board = updateTask(board, task.id, ok ? { status: "done", ...extra } : { status: "doing", doneRequested: false });
+  await storage.set("board", board);
+  const memberName = board.members.find((m) => m.id === task.assigneeId)?.name ?? "";
+  const updated = board.tasks.find((t) => t.id === task.id);
+  const today = todayISO();
+  await addLog(storage, {
+    type: ok ? "tg_confirm" : "tg_return",
+    name: "Admin",
+    detail: `${task.title} — ${memberName}${updated.resultOverride ? ` (${updated.resultOverride === "onTime" ? "o'z vaqtida" : "kechikkan"}: ${updated.resultNote})` : ""}`,
+  });
+
+  const verdict = ok ? `✅ <b>Tasdiqlandi</b> — vazifa yopildi.${overrideLine(updated)}` : "↩️ <b>Qaytarildi</b> — xodim qayta ishlaydi.";
+  if (messageRef) await edit(tg, messageRef, taskText(updated, today, `🙋 <b>${esc(memberName)}</b> vazifani bajardim degan edi.\n\n${verdict}`));
+  const { members } = await loadTelegram(storage);
+  const memberChat = members[task.assigneeId]?.chatId;
+  if (memberChat) await send(tg, memberChat, reviewResultText(updated, ok, today), taskButtons(updated));
+  await notifyAdmins(
+    tg,
+    storage,
+    `${ok ? "✅" : "↩️"} Admin <b>${esc(memberName)}</b>ning vazifasini ${ok ? "tasdiqladi" : "qaytardi"}:\n<b>${esc(task.title)}</b>${ok ? overrideLine(updated) : ""}`,
+    null,
+    adminChatId
+  );
+  return updated;
 }
 
 // ---------- Saytdagi o'zgarishlar haqida xabar ----------
@@ -492,6 +546,31 @@ async function onMessage(tg, storage, message) {
 
   const { member, isAdmin } = whoIs(tgData, board, chatId);
 
+  // Admin kechikkan vazifaga izoh yozayotgan bo'lsa — bu xabar izoh hisoblanadi (1 soat ichida)
+  const pending = isAdmin ? tgData.pendingNotes?.[chatId] : null;
+  if (pending && !message.text.startsWith("/")) {
+    delete tgData.pendingNotes[chatId];
+    await storage.set("telegram", tgData);
+    const task = board.tasks.find((t) => t.id === pending.taskId);
+    if (Date.now() - new Date(pending.at).getTime() > 3_600_000) {
+      return send(tg, chatId, "⌛ Izoh kutish vaqti tugadi. Vazifani saytdan yoki qaytadan tugma orqali yoping.");
+    }
+    if (!task?.doneRequestedAt) return send(tg, chatId, "ℹ️ Bu vazifa allaqachon hal qilingan.");
+    const note = message.text.trim().slice(0, 500);
+    const messageRef = pending.messageId ? { chat: { id: chatId }, message_id: pending.messageId } : null;
+    await finishReview(tg, storage, task, true, chatId, messageRef, { resultOverride: pending.result, resultNote: note });
+    return send(
+      tg,
+      chatId,
+      `✅ Saqlandi: <b>${esc(task.title)}</b> — ${pending.result === "onTime" ? "«o'z vaqtida»" : "«kechikkan»"} deb hisoblandi.\n💬 <i>${esc(note)}</i>`
+    );
+  }
+  if (pending && message.text.trim().toLowerCase() === "/bekor") {
+    delete tgData.pendingNotes[chatId];
+    await storage.set("telegram", tgData);
+    return send(tg, chatId, "Bekor qilindi. Vazifa hali tasdiqlanmagan — tugmalar orqali qayta tanlashingiz mumkin.");
+  }
+
   if (!member && !isAdmin) {
     return send(tg, chatId, "👋 Salom! Bu <b>Deadline nazorati</b> jamoa boti.\n\nUlanish uchun admin bergan <b>maxsus havolani</b> bosing.");
   }
@@ -617,18 +696,48 @@ async function onCallback(tg, storage, query) {
       return answer("Allaqachon hal qilingan");
     }
     const ok = value === "ok";
-    board = updateTask(board, task.id, ok ? { status: "done" } : { status: "doing", doneRequested: false });
-    await storage.set("board", board);
-    await addLog(storage, { type: ok ? "tg_confirm" : "tg_return", name: "Admin", detail: `${task.title} — ${memberName}` });
-
-    const updated = board.tasks.find((t) => t.id === key);
-    const today = todayISO();
-    const verdict = ok ? "✅ <b>Tasdiqlandi</b> — vazifa yopildi." : "↩️ <b>Qaytarildi</b> — xodim qayta ishlaydi.";
-    await edit(tg, query.message, taskText(updated, today, `🙋 <b>${esc(memberName)}</b> vazifani bajardim degan edi.\n\n${verdict}`));
-    const memberChat = tgData.members[task.assigneeId]?.chatId;
-    if (memberChat) await send(tg, memberChat, reviewResultText(updated, ok, today), taskButtons(updated));
-    await notifyAdmins(tg, storage, `${ok ? "✅" : "↩️"} Admin <b>${esc(memberName)}</b>ning vazifasini ${ok ? "tasdiqladi" : "qaytardi"}:\n<b>${esc(task.title)}</b>`, null, chatId);
+    // Kechikkan bo'lsa — avval so'raymiz: kechikkan bo'lib qolsinmi yoki uzrli sabab bilan "o'z vaqtida"mi
+    const lateDays = ok ? lateDaysOnClose(task) : 0;
+    if (lateDays > 0) {
+      await edit(tg, query.message, lateQuestionText(task, memberName, lateDays), lateQuestionButtons(task));
+      return answer("⏰ Kechikkan vazifa — natijani tanlang");
+    }
+    await finishReview(tg, storage, task, ok, chatId, query.message);
     return answer(ok ? "✅ Tasdiqlandi" : "↩️ Xodimga qaytarildi");
+  }
+
+  // Admin: kechikkan vazifani yopish — c:<taskId>:late | latenote | ontime | back
+  if (kind === "c") {
+    if (!isAdmin) return answer("Faqat admin uchun");
+    const task = board.tasks.find((t) => t.id === key);
+    if (!task || !task.doneRequestedAt) {
+      await edit(tg, query.message, `${esc(query.message?.text ?? "")}\n\nℹ️ Bu so'rov allaqachon hal qilingan`);
+      return answer("Allaqachon hal qilingan");
+    }
+    const memberName = board.members.find((m) => m.id === task.assigneeId)?.name ?? "";
+    if (value === "late") {
+      await finishReview(tg, storage, task, true, chatId, query.message);
+      return answer("⏰ Kechikkan deb yopildi");
+    }
+    if (value === "back") {
+      delete tgData.pendingNotes?.[chatId];
+      await storage.set("telegram", tgData);
+      await edit(tg, query.message, lateQuestionText(task, memberName, lateDaysOnClose(task)), lateQuestionButtons(task));
+      return answer("");
+    }
+    if (value !== "latenote" && value !== "ontime") return answer("Noto'g'ri buyruq");
+    // Izohni keyingi oddiy xabardan olamiz
+    const result = value === "ontime" ? "onTime" : "late";
+    tgData.pendingNotes = { ...(tgData.pendingNotes ?? {}), [chatId]: { taskId: task.id, result, messageId: query.message?.message_id, at: nowIso() } };
+    await storage.set("telegram", tgData);
+    const ask =
+      result === "onTime"
+        ? "✍️ <b>Uzrli sababni bitta xabar qilib yozing</b> — vazifa «o'z vaqtida» deb hisoblanadi.\n<i>Masalan: mijoz hujjatlarni kech yubordi.</i>"
+        : "✍️ <b>Izohni bitta xabar qilib yozing</b> — vazifa «kechikkan» bo'lib qoladi.";
+    await edit(tg, query.message, `${lateQuestionText(task, memberName, lateDaysOnClose(task))}\n\n${ask}`, [
+      [{ text: "⬅️ Ortga", callback_data: `c:${task.id}:back` }],
+    ]);
+    return answer("Izohni yozing");
   }
 
   // Zayavkani qabul qilish / rad etish (faqat admin)

@@ -36,6 +36,20 @@ export function shiftMonth(monthKey, delta) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+const dayNumber = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+};
+
+/**
+ * Vazifa hozir yopilsa necha kun kechikkan bo'ladi (0 — o'z vaqtida).
+ * Xodim "bajardim" degan bo'lsa — o'sha kun hisoblanadi (admin keyinroq tasdiqlasa ham).
+ */
+export function lateDaysOnClose(task, deadline = task.deadline, nowIso = new Date().toISOString()) {
+  const closedOn = tashkentDate(task.doneRequestedAt ?? nowIso);
+  return Math.max(0, Math.round(dayNumber(closedOn) - dayNumber(deadline)));
+}
+
 const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
 function emptyRow() {
