@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import * as api from "../api.js";
 import { monthLabel, monthlyReport, reportMonths, shiftMonth, tashkentDate, trendReport, MONTH_NAMES } from "../../shared/report.js";
 import { formatDate, initials, memberColor } from "../utils.js";
+import ResultModal from "./ResultModal.jsx";
 
 // Natija turlari: tartib — stacked chiziqdagi tartib ham shu
 const RESULTS = [
@@ -20,7 +21,8 @@ const shortMonth = (key) => {
   return `${MONTH_NAMES[m - 1].slice(0, 3)} ${String(y).slice(2)}`;
 };
 
-export default function ReportPage({ board, canEdit, onToast }) {
+export default function ReportPage({ board, canEdit, onToast, onBoardChange }) {
+  const [resultTask, setResultTask] = useState(null); // admin natijani o'zgartirayotgan vazifa
   const today = tashkentDate(new Date().toISOString());
   const [month, setMonth] = useState(today.slice(0, 7));
   const [memberId, setMemberId] = useState("all");
@@ -74,8 +76,15 @@ export default function ReportPage({ board, canEdit, onToast }) {
       ...report.members.map((m) => line(m.name, m)),
       line("JAMOA", report.team),
       [],
-      ["Vazifa", "Xodim", "Deadline", "Yopilgan", "Natija"],
-      ...allTasks.map((t) => [t.title, nameOf(t.memberId), t.deadline, t.completedAt ? tashkentDate(t.completedAt) : "", RESULT_BY_KEY[t.result].label]),
+      ["Vazifa", "Xodim", "Deadline", "Yopilgan", "Natija", "Admin izohi"],
+      ...allTasks.map((t) => [
+        t.title,
+        nameOf(t.memberId),
+        t.deadline,
+        t.completedAt ? tashkentDate(t.completedAt) : "",
+        RESULT_BY_KEY[t.result].label + (t.overridden ? " (admin)" : ""),
+        t.note,
+      ]),
     ];
     const csv = "﻿" + rows.map((r) => r.map(q).join(";")).join("\r\n");
     const a = document.createElement("a");
@@ -134,6 +143,11 @@ export default function ReportPage({ board, canEdit, onToast }) {
           Deadline'i shu oyga tushgan vazifalar hisobga olinadi. Foiz = bajarilgan / jami.
           {isCurrent && " Oy hali tugamagan — muddati kelmagan vazifalar ham jamiga kiradi."}
         </p>
+        {totals.adjusted > 0 && (
+          <p className="small adjusted-note">
+            ✏️ {totals.adjusted} ta vazifaning natijasi admin tomonidan izoh bilan o'zgartirilgan — pastdagi ro'yxatda ko'rinadi.
+          </p>
+        )}
       </header>
 
       {/* Asosiy raqamlar */}
@@ -360,13 +374,15 @@ export default function ReportPage({ board, canEdit, onToast }) {
                     <th>Deadline</th>
                     <th>Yopilgan</th>
                     <th>Natija</th>
+                    {canEdit && <th className="print-hide" />}
                   </tr>
                 </thead>
                 <tbody>
                   {shownTasks.map((t) => {
                     const r = RESULT_BY_KEY[t.result];
+                    const isDone = t.result === "onTime" || t.result === "late";
                     return (
-                      <tr key={t.id} className="static">
+                      <tr key={t.id} className={`static ${t.overridden ? "overridden" : ""}`}>
                         <td>{t.title}</td>
                         <td>
                           <span className="who">
@@ -376,11 +392,26 @@ export default function ReportPage({ board, canEdit, onToast }) {
                         </td>
                         <td className="nowrap">{formatDate(t.deadline)}</td>
                         <td className="nowrap">{t.completedAt ? formatDate(tashkentDate(t.completedAt)) : <span className="muted">—</span>}</td>
-                        <td className="nowrap">
+                        <td className="result-cell">
                           <span className={`result-pill pill-${t.result}`}>
                             {r.icon} {r.label}
                           </span>
+                          {t.overridden && (
+                            <span className="admin-mark" title="Admin tomonidan belgilangan">
+                              ✏️ admin
+                            </span>
+                          )}
+                          {t.note && <span className="result-note">💬 {t.note}</span>}
                         </td>
+                        {canEdit && (
+                          <td className="nowrap print-hide">
+                            {isDone && (
+                              <button className="btn btn-sm" onClick={() => setResultTask(t)} title="Natijani o'zgartirish (izoh bilan)">
+                                ✏️ Natija
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -389,6 +420,18 @@ export default function ReportPage({ board, canEdit, onToast }) {
             </div>
           )}
         </section>
+      )}
+      {resultTask && (
+        <ResultModal
+          task={resultTask}
+          memberName={nameOf(resultTask.memberId)}
+          onSave={async (change) => {
+            const next = await api.updateTask(resultTask.id, change);
+            onBoardChange(next);
+            onToast(change.resultOverride ? "Natija belgilandi" : "Natija avtomatik holatga qaytarildi");
+          }}
+          onClose={() => setResultTask(null)}
+        />
       )}
     </div>
   );

@@ -27,6 +27,9 @@ Jamoa (4 xodim) uchun vazifalar va deadline'lar shabloni.
   so'nggi 6 oy dinamikasi, svod jadvali va vazifalar ro'yxati; necha vazifa, necha foiz bajarildi,
   o'z vaqtida / kechikib / bajarilmagan; reyting, vazifalar ro'yxati, **Excel (CSV)** yuklab olish,
   **Chop etish**, admin uchun **Telegramga yuborish**. Hisobotga deadline'i shu oyga tushgan vazifalar kiradi
+  - admin bajarilgan vazifaning natijasini **izoh bilan** qo'lda belgilashi mumkin (Hisobot → Vazifalar → **✏️ Natija**):
+    masalan, uzrli sabab bilan kechikkan vazifani **«o'z vaqtida»** deb hisoblash yoki aksincha.
+    Izoh hisobotda va CSV'da ko'rinadi, xodimga Telegram orqali xabar boradi
 - Har bir xodim uchun alohida ustun, bajarilish foizi
 - Deadline'gacha qolgan kun: **qizil** (kechikkan), **to'q sariq** (bugun), **sariq** (1–3 kun), **ko'k** (bir hafta ichida), **yashil**
 - Statistika: faol, muddati o'tgan, 3 kun ichida, bajarilgan

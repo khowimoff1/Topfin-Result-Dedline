@@ -346,6 +346,18 @@ export async function notifyTaskChange(tg, storage, board, before, after) {
       // Admin saytda tasdiqladi yoki qaytardi
       const ok = after.status === "done";
       tell(after.assigneeId, reviewResultText(after, ok, today), taskButtons(after));
+    } else if (
+      after.status === "done" &&
+      before.status === "done" &&
+      ((before.resultOverride ?? null) !== (after.resultOverride ?? null) || (before.resultNote ?? "") !== (after.resultNote ?? ""))
+    ) {
+      // Admin hisobot uchun natijani qo'lda belgiladi (izoh bilan)
+      const heading = !after.resultOverride
+        ? "ℹ️ <b>Admin vazifa natijasini avtomatik holatga qaytardi</b> (deadline bo'yicha hisoblanadi)."
+        : `${after.resultOverride === "onTime" ? "✅" : "⏰"} <b>Admin vazifangizni «${
+            after.resultOverride === "onTime" ? "o'z vaqtida bajarildi" : "kechikib bajarildi"
+          }» deb hisobladi</b>\n💬 Izoh: <i>${esc(after.resultNote)}</i>`;
+      tell(after.assigneeId, taskText(after, today, heading));
     } else if (before.assigneeId !== after.assigneeId) {
       tell(after.assigneeId, taskText(after, today, `🔁 <b>${esc(nameOf(after.assigneeId))}, sizga vazifa o'tkazildi!</b>`), taskButtons(after));
       tell(before.assigneeId, `↪️ <b>${esc(after.title)}</b> vazifasi ${esc(nameOf(after.assigneeId))}ga o'tkazildi.`);

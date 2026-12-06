@@ -248,7 +248,7 @@ export default function App() {
       </nav>
 
       {page === "report" ? (
-        <ReportPage board={board} canEdit={canEdit} onToast={setToast} />
+        <ReportPage board={board} canEdit={canEdit} onToast={setToast} onBoardChange={setBoard} />
       ) : (
       <>
       {canEdit && stats.review > 0 && filter !== "review" && (

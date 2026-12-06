@@ -5,9 +5,12 @@
 //  - bajarildi      — status "done"
 //  - o'z vaqtida    — deadline kuni yoki undan oldin yopilgan
 //  - kechikib       — deadline'dan keyin yopilgan
+//    (admin izoh bilan natijani qo'lda o'zgartirishi mumkin: resultOverride + resultNote)
 //  - tasdiq kutadi  — xodim "bajardim" degan, admin hali tasdiqlamagan
 //  - bajarilmagan   — deadline o'tgan, hali yopilmagan
 //  - muddati kelmagan — deadline hali oldinda (joriy oy uchun)
+
+import { autoResult } from "./board.js";
 
 export const MONTH_NAMES = [
   "Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
@@ -36,7 +39,7 @@ export function shiftMonth(monthKey, delta) {
 const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
 function emptyRow() {
-  return { total: 0, done: 0, onTime: 0, late: 0, waiting: 0, missed: 0, upcoming: 0, tasks: [] };
+  return { total: 0, done: 0, onTime: 0, late: 0, waiting: 0, missed: 0, upcoming: 0, adjusted: 0, tasks: [] };
 }
 
 function finish(row) {
@@ -58,9 +61,12 @@ export function monthlyReport(board, monthKey, today) {
     if (!row) continue;
 
     let result;
+    let auto = null;
     if (task.status === "done") {
       const closedOn = task.completedAt ? tashkentDate(task.completedAt) : task.deadline;
-      result = closedOn <= task.deadline ? "onTime" : "late";
+      auto = autoResult(task, closedOn);
+      // Admin izoh bilan qo'lda belgilagan bo'lsa — o'sha hisobga olinadi
+      result = task.resultOverride ?? auto;
     } else if (task.doneRequestedAt) result = "waiting";
     else if (task.deadline < today) result = "missed";
     else result = "upcoming";
@@ -69,8 +75,18 @@ export function monthlyReport(board, monthKey, today) {
       r.total += 1;
       r[result] += 1;
       if (result === "onTime" || result === "late") r.done += 1;
+      if (task.resultOverride && task.resultOverride !== auto) r.adjusted += 1;
     }
-    row.tasks.push({ id: task.id, title: task.title, deadline: task.deadline, completedAt: task.completedAt, result });
+    row.tasks.push({
+      id: task.id,
+      title: task.title,
+      deadline: task.deadline,
+      completedAt: task.completedAt,
+      result,
+      autoResult: auto,
+      overridden: Boolean(task.resultOverride),
+      note: task.resultNote || "",
+    });
   }
 
   const members = board.members.map((m) => {

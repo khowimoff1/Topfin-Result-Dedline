@@ -4,6 +4,13 @@
 
 export const STATUSES = ["todo", "doing", "done"];
 export const PRIORITIES = ["low", "medium", "high"];
+/** Admin bajarilgan vazifaning natijasini qo'lda belgilashi mumkin (hisobot uchun). */
+export const RESULT_OVERRIDES = ["onTime", "late"];
+
+/** Bajarilgan vazifa avtomatik qaysi natijaga tushadi: deadline kuni yoki oldin yopilgan bo'lsa — o'z vaqtida. */
+export function autoResult(task, closedOnDate) {
+  return closedOnDate <= task.deadline ? "onTime" : "late";
+}
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class BoardError extends Error {
@@ -92,6 +99,19 @@ function buildTask(input, board, base = {}) {
     }
   }
 
+  // Admin qarori (hisobot uchun): kechikib bajarilgan vazifani "o'z vaqtida" deb hisoblash
+  // yoki aksincha — izoh bilan. Faqat bajarilgan vazifalarda saqlanadi; qayta ochilsa tozalanadi.
+  let resultOverride = null;
+  let resultNote = "";
+  let resultSetAt = null;
+  if (status === "done") {
+    resultOverride = RESULT_OVERRIDES.includes(src.resultOverride) ? src.resultOverride : null;
+    resultNote = resultOverride ? cleanText(src.resultNote, 500) : "";
+    if (resultOverride && !resultNote) throw new BoardError("Sababini izohda yozing");
+    const changed = resultOverride !== (base.resultOverride ?? null) || resultNote !== (base.resultNote ?? "");
+    resultSetAt = resultOverride ? (changed ? new Date().toISOString() : base.resultSetAt ?? new Date().toISOString()) : null;
+  }
+
   return {
     id: base.id ?? uid(),
     title,
@@ -103,6 +123,9 @@ function buildTask(input, board, base = {}) {
     createdAt: base.createdAt ?? new Date().toISOString(),
     completedAt,
     doneRequestedAt,
+    resultOverride,
+    resultNote,
+    resultSetAt,
   };
 }
 
