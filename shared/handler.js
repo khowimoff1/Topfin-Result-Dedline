@@ -217,10 +217,17 @@ export async function handleApi(req, storage, auth, options = {}) {
 
     // Xodimga Telegram orqali xabar (bot ulangan bo'lsa)
     if (resource === "tasks") {
-      const oldIds = new Set(board.tasks.map((t) => t.id));
-      const before = id ? board.tasks.find((t) => t.id === id) ?? null : null;
-      const after = id ? next.tasks.find((t) => t.id === id) ?? null : next.tasks.find((t) => !oldIds.has(t.id)) ?? null;
-      await notifyTaskChange(tg, storage, next, before, after);
+      if (id) {
+        const before = board.tasks.find((t) => t.id === id) ?? null;
+        const after = next.tasks.find((t) => t.id === id) ?? null;
+        await notifyTaskChange(tg, storage, next, before, after);
+      } else {
+        // Bir nechta xodimga berilgan bo'lsa — har biriga o'z vazifasi haqida xabar
+        const oldIds = new Set(board.tasks.map((t) => t.id));
+        for (const created of next.tasks.filter((t) => !oldIds.has(t.id))) {
+          await notifyTaskChange(tg, storage, next, null, created);
+        }
+      }
     }
     return json(next);
   } catch (err) {

@@ -172,9 +172,18 @@ function buildTask(input, board, base = {}) {
   };
 }
 
+/**
+ * Yangi vazifa. `assigneeIds` berilsa — har bir xodimga alohida (bir xil) vazifa yaratiladi:
+ * har biri o'z holati, natijasi va hisoboti bilan, umumiy emas.
+ */
 export function addTask(board, input) {
-  const task = buildTask(input, board);
-  return touch({ ...board, tasks: [...board.tasks, task] });
+  assertObject(input);
+  const ids = Array.isArray(input.assigneeIds) ? [...new Set(input.assigneeIds)] : [input.assigneeId];
+  if (ids.length === 0) throw new BoardError("Kamida bitta xodimni tanlang");
+  if (ids.length > 30) throw new BoardError("Xodimlar soni juda ko'p");
+  const { assigneeIds: _ids, ...rest } = input;
+  const tasks = ids.map((assigneeId) => buildTask({ ...rest, assigneeId }, board));
+  return touch({ ...board, tasks: [...board.tasks, ...tasks] });
 }
 
 export function updateTask(board, id, input) {

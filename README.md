@@ -38,6 +38,8 @@ Jamoa (4 xodim) uchun vazifalar va deadline'lar shabloni.
   yoki **yangisi belgilanadi**. Eski yopilgan sana va deadline «Qaytarishlar tarixi»da qoladi,
   xodimga Telegram orqali sabab bilan xabar boradi
 - Har bir xodim uchun alohida ustun, bajarilish foizi
+- **Bir nechta xodimga bir xil vazifa**: «+ Yangi vazifa» oynasida bir nechta xodimni (yoki «Hammasini tanlash») belgilang —
+  har biriga **alohida** nusxa yaratiladi (umumiy emas): har kim o'zi bajaradi, hisobotda alohida hisoblanadi, botga har biriga xabar boradi.
 - Deadline'ga **soat** ham qo'yish mumkin (masalan **18:00 gacha**; tez tanlash: 10:00 / 13:00 / 18:00). Soat qo'yilmasa — kun oxirigacha.
   Soat o'tishi bilan vazifa «kechikkan» bo'ladi; hisobotda ham yopilgan payt shu soat bilan solishtiriladi
   (masalan, «Deadline'dan 2 soat 15 daqiqa keyin bajarildi»). Bot xabarlarida ham soat ko'rinadi.

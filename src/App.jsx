@@ -127,7 +127,10 @@ export default function App() {
   };
 
   const saveTask = (form) => {
-    if (!form.id) return run(() => api.createTask(form), "Vazifa qo'shildi");
+    if (!form.id) {
+      const n = form.assigneeIds?.length ?? 1;
+      return run(() => api.createTask(form), n > 1 ? `${n} ta xodimga alohida vazifa qo'shildi` : "Vazifa qo'shildi");
+    }
     const original = board.tasks.find((t) => t.id === form.id);
     if (form.status === "done" && original && original.status !== "done") return closeDone(original, form, "Saqlandi");
     return run(() => api.updateTask(form.id, form), "Saqlandi");

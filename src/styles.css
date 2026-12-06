@@ -171,7 +171,7 @@ code { background: rgba(0, 0, 0, 0.06); padding: 1px 5px; border-radius: 4px; fo
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 6px; }
 .modal-head h2 { font-size: 19px; }
 .form { display: grid; gap: 14px; padding: 12px 20px 20px; }
-.form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #3b3f50; }
+.form label { display: grid; gap: 6px; align-content: start; font-size: 13px; font-weight: 600; color: #3b3f50; }
 .form input, .form select, .form textarea {
   border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; background: #fbfbfd; font-weight: 400; font-size: 15px; width: 100%;
 }
@@ -184,6 +184,15 @@ code { background: rgba(0, 0, 0, 0.06); padding: 1px 5px; border-radius: 4px; fo
 .time-chip:hover { border-color: var(--primary); }
 .time-chip.active { border-color: var(--primary); background: #f0f0ff; color: var(--primary); font-weight: 600; }
 .time-chip:disabled { cursor: default; opacity: .6; }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.field-head .link-btn { padding: 0; font-size: 12px; }
+.member-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.member-pick { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: #fbfbfd; border-radius: 999px; padding: 5px 12px 5px 5px; font-size: 14px; font-weight: 500; color: #3b3f50; cursor: pointer; }
+.member-pick:hover { border-color: var(--primary); }
+.member-pick.active { border-color: var(--primary); background: #f0f0ff; color: var(--primary); font-weight: 600; }
+.pick-dot { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; opacity: .35; }
+.member-pick.active .pick-dot { opacity: 1; }
+.pick-note { font-size: 12px; font-weight: 400; color: var(--primary); }
 .form-error { color: var(--overdue); background: var(--overdue-bg); padding: 8px 12px; border-radius: 8px; font-size: 14px; }
 .modal-foot { display: flex; gap: 8px; align-items: center; padding-top: 4px; }
 .member-row { display: grid; grid-template-columns: 36px 1fr 1fr 28px; gap: 8px; align-items: center; }
